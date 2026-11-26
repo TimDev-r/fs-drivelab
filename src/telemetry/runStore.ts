@@ -1,4 +1,10 @@
 import type { Conditions } from '../env/conditions';
+import {
+  exportRunToDatabase,
+  fetchCloudRecording,
+  registerLocalRunSource,
+  updateCloudRunMeta,
+} from './cloudSync';
 import type { RunRecording } from './recorder';
 
 /** A behaviour tag on a time range of a run (from the rule-based pre-tagger or Gemini). */
@@ -78,20 +84,37 @@ export async function saveRun(rec: RunRecording, meta: RunMeta) {
   await tx('runs', 'readwrite', (s) => s.put(rec));
   await tx('meta', 'readwrite', (s) => s.put(meta));
   notify();
+  void exportRunToDatabase(rec, meta).catch((e) => console.warn('Auto database export failed', e));
 }
 
 export const listRuns = () => tx<RunMeta[]>('meta', 'readonly', (s) => s.getAll()).then((r) => r.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-export const getRun = (runId: string) => tx<RunRecording | undefined>('runs', 'readonly', (s) => s.get(runId));
+
+export async function getRun(runId: string): Promise<RunRecording | undefined> {
+  const local = await tx<RunRecording | undefined>('runs', 'readonly', (s) => s.get(runId));
+  if (local) return local;
+  return fetchCloudRecording(runId).catch(() => undefined);
+}
 
 export async function updateMeta(meta: RunMeta) {
   await tx('meta', 'readwrite', (s) => s.put(meta));
   notify();
+  void updateCloudRunMeta(meta).catch((e) => console.warn('Cloud metadata update failed', e));
 }
 
 export async function deleteAllRuns() {
   await tx('runs', 'readwrite', (s) => s.clear());
   await tx('meta', 'readwrite', (s) => s.clear());
   notify();
+}
+
+if (typeof indexedDB !== 'undefined') {
+  registerLocalRunSource(async () => {
+    const metas = await listRuns();
+    return metas.map((meta) => ({
+      meta,
+      getRecording: () => tx<RunRecording | undefined>('runs', 'readonly', (s) => s.get(meta.runId)),
+    }));
+  });
 }
 
 /** Best valid run on the same track geometry (reference lap for the race engineer). */

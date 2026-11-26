@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { searchRuns, tagRunWithGemini, type RunFilter } from '../ai/curator';
 import { isGeminiConfigured } from '../ai/gemini';
 import { downloadText } from '../Hud';
+import { syncLocalRunsToCloud, useCloudSync } from '../telemetry/cloudSync';
 import { recordingToJson } from '../telemetry/recorder';
 import { deleteAllRuns, getRun, listRuns, onRunsChanged, updateMeta, type RunMeta } from '../telemetry/runStore';
 
@@ -14,18 +15,32 @@ const EXAMPLE_QUERIES = [
 ];
 
 export function DataScreen() {
-  const [runs, setRuns] = useState<RunMeta[]>([]);
+  const [localRuns, setLocalRuns] = useState<RunMeta[]>([]);
   const [query, setQuery] = useState('');
   const [filtered, setFiltered] = useState<RunMeta[] | null>(null);
   const [filterInfo, setFilterInfo] = useState<{ filter: RunFilter; source: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const { ready, syncStatus, lastError, cloudMetas, syncedRunIds } = useCloudSync();
 
   useEffect(() => {
-    const load = () => listRuns().then(setRuns).catch(() => setRuns([]));
+    const load = () => listRuns().then(setLocalRuns).catch(() => setLocalRuns([]));
     load();
     return onRunsChanged(load);
   }, []);
+
+  // Merge local IndexedDB runs and cloud Firestore runs (preferring local copy if present in both, preserving newer tags)
+  const runs = useMemo(() => {
+    const byId = new Map<string, RunMeta>();
+    for (const m of cloudMetas) byId.set(m.runId, m);
+    for (const m of localRuns) {
+      const prev = byId.get(m.runId);
+      if (!prev || (!prev.geminiTagged && m.geminiTagged) || m.tags.length >= prev.tags.length) {
+        byId.set(m.runId, m);
+      }
+    }
+    return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [localRuns, cloudMetas]);
 
   const shown = filtered ?? runs;
   const stats = useMemo(
@@ -34,8 +49,9 @@ export function DataScreen() {
       clean: runs.filter((r) => r.tags.some((t) => t.tag === 'clean_run')).length,
       minutes: runs.reduce((s, r) => s + r.durationS, 0) / 60,
       tagged: runs.filter((r) => r.geminiTagged).length,
+      synced: runs.filter((r) => syncedRunIds[r.runId]).length,
     }),
-    [runs],
+    [runs, syncedRunIds],
   );
 
   const search = async () => {
@@ -86,6 +102,15 @@ export function DataScreen() {
     }
   };
 
+  const syncNow = async () => {
+    setBusy('sync');
+    try {
+      await syncLocalRunsToCloud();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const toggle = (id: string) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -98,15 +123,32 @@ export function DataScreen() {
     <div className="page">
       <h1>✦ Dataset Curator</h1>
       <p className="muted">
-        Every run is stored locally with rule-based tags. Gemini adds behaviour tags with time ranges, and turns plain-language requests into
-        dataset filters, so the driverless team can export exactly the situations it needs.
+        Every ride is saved locally and automatically uploaded to the shared Firestore dataset without needing to sign in. Gemini adds behaviour tags
+        with time ranges, and turns plain-language requests into dataset filters.
       </p>
+
+      <div className="card row between">
+        <div>
+          <b>☁️ Automatic Database Contribution</b>
+          <div className="small muted">
+            {!ready
+              ? 'Connecting to Firestore…'
+              : `Auto-upload active (no login required) · ${stats.synced}/${runs.length} runs stored in Firestore`}
+          </div>
+          {lastError && <div className="small dnf">{lastError}</div>}
+        </div>
+        <div className="row">
+          <button className="btn" onClick={syncNow} disabled={busy !== null || syncStatus === 'syncing' || localRuns.length === 0}>
+            {syncStatus === 'syncing' || busy === 'sync' ? 'Uploading…' : 'Sync local runs'}
+          </button>
+        </div>
+      </div>
 
       <div className="stats">
         <div className="card stat"><div className="big">{stats.runs}</div><div className="label">runs</div></div>
         <div className="card stat"><div className="big">{stats.minutes.toFixed(1)}</div><div className="label">minutes of driving</div></div>
         <div className="card stat"><div className="big">{stats.clean}</div><div className="label">clean runs</div></div>
-        <div className="card stat"><div className="big">{stats.tagged}</div><div className="label">Gemini-tagged</div></div>
+        <div className="card stat"><div className="big">{stats.synced}</div><div className="label">in Firestore</div></div>
       </div>
 
       <div className="card">
@@ -140,16 +182,16 @@ export function DataScreen() {
           ⬇ Export {filtered ? 'matches' : 'all'} ({shown.length})
         </button>
         {selected.size > 0 && (
-          <button className="btn" onClick={() => exportRuns([...selected])}>
+          <button className="btn" onClick={() => exportRuns([...selected])} disabled={busy !== null}>
             ⬇ Export selected ({selected.size})
           </button>
         )}
-        <button className="btn danger" onClick={() => confirmDelete() && deleteAllRuns()} disabled={!runs.length}>
-          Delete all
+        <button className="btn danger" onClick={() => confirmDelete() && void deleteAllRuns()} disabled={!localRuns.length || busy !== null}>
+          Clear local cache
         </button>
       </div>
 
-      {!runs.length && <div className="card muted">No runs yet — go drive! Every run you finish or restart is saved here.</div>}
+      {!runs.length && <div className="card muted">No runs yet — go drive! Every run you finish or restart is uploaded automatically.</div>}
 
       <div className="runs">
         {shown.map((m) => (
@@ -160,9 +202,12 @@ export function DataScreen() {
                 <b>{m.trackName}</b>
                 <span className="muted small">{new Date(m.createdAt).toLocaleString()}</span>
               </label>
-              <div className="small">
-                {m.status === 'finished' ? (m.valid && m.totalTime !== null ? `${m.totalTime.toFixed(3)} s` : 'DNF') : m.status} · {m.topSpeed} km/h · {m.devices.join(', ') || '—'}
-                {m.conditionsLabel ? ` · ${m.conditionsLabel}` : ''}
+              <div className="small row">
+                {syncedRunIds[m.runId] && <span className="badge cloud">☁️ DB</span>}
+                <span>
+                  {m.status === 'finished' ? (m.valid && m.totalTime !== null ? `${m.totalTime.toFixed(3)} s` : 'DNF') : m.status} · {m.topSpeed} km/h · {m.devices.join(', ') || '—'}
+                  {m.conditionsLabel ? ` · ${m.conditionsLabel}` : ''}
+                </span>
               </div>
             </div>
             {m.summaryNote && <div className="small">{m.summaryNote}</div>}
@@ -188,5 +233,5 @@ export function DataScreen() {
 
 function confirmDelete() {
   // eslint-disable-next-line no-restricted-globals
-  return window.confirm('Delete all locally stored runs? This cannot be undone.');
+  return window.confirm('Clear locally cached runs from this browser? Runs already uploaded to Firestore will remain in the database.');
 }

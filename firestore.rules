@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidConditions(c) {
+      return c is map
+        && c.keys().hasAll([
+          'timeOfDay', 'dayOfYear', 'latitudeDeg', 'cloudCover', 'precipitation',
+          'trackWetness', 'fogVisibilityM', 'windSpeed', 'windDirDeg', 'airTempC', 'trackTempC'
+        ])
+        && c.keys().hasOnly([
+          'timeOfDay', 'dayOfYear', 'latitudeDeg', 'cloudCover', 'precipitation',
+          'trackWetness', 'fogVisibilityM', 'windSpeed', 'windDirDeg', 'airTempC', 'trackTempC'
+        ])
+        && c.timeOfDay is number && c.timeOfDay >= 0 && c.timeOfDay <= 24
+        && c.dayOfYear is number && c.dayOfYear >= 1 && c.dayOfYear <= 366
+        && c.latitudeDeg is number && c.latitudeDeg >= -90 && c.latitudeDeg <= 90
+        && c.cloudCover is number && c.cloudCover >= 0 && c.cloudCover <= 1
+        && c.precipitation in ['none', 'drizzle', 'rain', 'heavy']
+        && c.trackWetness is number && c.trackWetness >= 0 && c.trackWetness <= 1
+        && c.fogVisibilityM is number && c.fogVisibilityM >= 10 && c.fogVisibilityM <= 100000
+        && c.windSpeed is number && c.windSpeed >= 0 && c.windSpeed <= 100
+        && c.windDirDeg is number && c.windDirDeg >= 0 && c.windDirDeg <= 360
+        && c.airTempC is number && c.airTempC >= -50 && c.airTempC <= 70
+        && c.trackTempC is number && c.trackTempC >= -50 && c.trackTempC <= 90;
+    }
+
+    function isValidCloudRun(data) {
+      return data.keys().hasAll([
+          'runId', 'appVersion', 'physicsVersion', 'physicsHz', 'stateHz',
+          'seed', 'ticks', 'stateRows', 'trackId', 'trackName', 'trackHash', 'trackDiscipline',
+          'vehicleName', 'vehicleHash', 'createdAtIso', 'devices', 'status', 'valid',
+          'totalTime', 'rawTime', 'lapTimes', 'coneHits', 'offCourse', 'topSpeed', 'durationS',
+          'conditions', 'conditionsHash', 'conditionsLabel', 'tags', 'events',
+          'geminiTagged', 'summaryNote', 'chunkCount', 'hasFullRecording', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'runId', 'appVersion', 'physicsVersion', 'physicsHz', 'stateHz',
+          'seed', 'ticks', 'stateRows', 'trackId', 'trackName', 'trackHash', 'trackDiscipline',
+          'vehicleName', 'vehicleHash', 'createdAtIso', 'devices', 'status', 'valid',
+          'totalTime', 'rawTime', 'lapTimes', 'coneHits', 'offCourse', 'topSpeed', 'durationS',
+          'conditions', 'conditionsHash', 'conditionsLabel', 'tags', 'events',
+          'geminiTagged', 'summaryNote', 'chunkCount', 'hasFullRecording', 'createdAt', 'updatedAt'
+        ])
+        && data.runId is string && data.runId.size() >= 1 && data.runId.size() <= 64
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && data.physicsVersion is int && data.physicsVersion >= 1 && data.physicsVersion <= 100
+        && data.physicsHz is int && data.physicsHz >= 10 && data.physicsHz <= 1000
+        && data.stateHz is int && data.stateHz >= 1 && data.stateHz <= 500
+        && data.seed is number
+        && data.ticks is int && data.ticks >= 0 && data.ticks <= 5000000
+        && data.stateRows is int && data.stateRows >= 0 && data.stateRows <= 2000000
+        && data.trackId is string && data.trackId.size() >= 1 && data.trackId.size() <= 128
+        && data.trackName is string && data.trackName.size() >= 1 && data.trackName.size() <= 128
+        && data.trackHash is string && data.trackHash.size() >= 1 && data.trackHash.size() <= 128
+        && data.trackDiscipline in ['acceleration', 'skidpad', 'autocross', 'trackdrive']
+        && data.vehicleName is string && data.vehicleName.size() >= 1 && data.vehicleName.size() <= 128
+        && data.vehicleHash is string && data.vehicleHash.size() >= 1 && data.vehicleHash.size() <= 128
+        && data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64
+        && data.devices is list && data.devices.size() <= 10 && (data.devices.size() == 0 || data.devices[0] is string)
+        && data.status in ['staged', 'running', 'finished', 'dnf']
+        && data.valid is bool
+        && (data.totalTime == null || data.totalTime is number)
+        && (data.rawTime == null || data.rawTime is number)
+        && data.lapTimes is list && data.lapTimes.size() <= 100 && (data.lapTimes.size() == 0 || data.lapTimes[0] is number)
+        && data.coneHits is int && data.coneHits >= 0 && data.coneHits <= 10000
+        && data.offCourse is bool
+        && data.topSpeed is number && data.topSpeed >= 0 && data.topSpeed <= 500
+        && data.durationS is number && data.durationS >= 0 && data.durationS <= 86400
+        && isValidConditions(data.conditions)
+        && data.conditionsHash is string && data.conditionsHash.size() >= 1 && data.conditionsHash.size() <= 128
+        && data.conditionsLabel is string && data.conditionsLabel.size() <= 128
+        && data.tags is list && data.tags.size() <= 100 && (data.tags.size() == 0 || data.tags[0] is map)
+        && data.events is list && data.events.size() <= 500 && (data.events.size() == 0 || data.events[0] is map)
+        && data.geminiTagged is bool
+        && data.summaryNote is string && data.summaryNote.size() <= 1000
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 200
+        && data.hasFullRecording is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRunDefinition(data, runId) {
+      return data.keys().hasAll(['runId', 'track', 'vehicle', 'createdAt'])
+        && data.keys().hasOnly(['runId', 'track', 'vehicle', 'createdAt'])
+        && data.runId is string && data.runId.size() >= 1 && data.runId.size() <= 128 && data.runId == runId
+        && data.track is map
+        && data.track.id is string && data.track.id.size() <= 128
+        && data.track.name is string && data.track.name.size() <= 128
+        && data.track.cones is list && data.track.cones.size() <= 5000
+        && data.track.centerline is list && data.track.centerline.size() <= 5000
+        && data.track.paved is list && data.track.paved.size() <= 5000
+        && data.vehicle is map
+        && data.vehicle.name is string && data.vehicle.name.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRunChunk(data, runId) {
+      return data.keys().hasAll(['runId', 'kind', 'index', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['runId', 'kind', 'index', 'payload', 'createdAt'])
+        && data.runId is string && data.runId.size() >= 1 && data.runId.size() <= 128 && data.runId == runId
+        && data.kind in ['inputs', 'states']
+        && data.index is int && data.index >= 0 && data.index <= 500
+        && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 600000
+        && data.createdAt is timestamp;
+    }
+
+    function parentRunExists(runId) {
+      return exists(/databases/$(database)/documents/runs/$(runId));
+    }
+
+    function parentRunExistsAfter(runId) {
+      return existsAfter(/databases/$(database)/documents/runs/$(runId));
+    }
+
+    // ---------- Collection Rules (Public Demo Dataset, Append-Only, Zero PII) ----------
+    match /runs/{runId} {
+      allow get: if isValidId(runId) && existing().physicsVersion >= 1;
+      allow list: if existing().physicsVersion >= 1;
+
+      allow create: if isValidId(runId)
+        && isValidCloudRun(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(runId)
+        && isValidCloudRun(incoming())
+        && incoming().runId == existing().runId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().geminiTagged == false
+        && incoming().geminiTagged == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tags', 'geminiTagged', 'summaryNote', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Self-contained Track & Vehicle definition for deterministic replay
+      match /definition/{defId} {
+        allow get: if isValidId(runId) && isValidId(defId) && parentRunExists(runId);
+        allow list: if existing().runId == runId;
+
+        allow create: if isValidId(runId) && isValidId(defId)
+          && defId == 'main'
+          && isValidRunDefinition(incoming(), runId)
+          && incoming().createdAt == request.time
+          && parentRunExistsAfter(runId);
+
+        allow update, delete: if false;
+      }
+
+      // Binary Float32Array chunks for inputs and states
+      match /chunks/{chunkId} {
+        allow get: if isValidId(runId) && isValidId(chunkId) && parentRunExists(runId);
+        allow list: if existing().runId == runId;
+
+        allow create: if isValidId(runId) && isValidId(chunkId)
+          && isValidRunChunk(incoming(), runId)
+          && incoming().createdAt == request.time
+          && parentRunExistsAfter(runId);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

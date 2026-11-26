@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "CloudRun": {
+      "title": "CloudRun",
+      "description": "Metadata, result, conditions, tags, and events for a publicly contributed FS DriveLab simulation run.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "description": "Client run identifier",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "physicsVersion": {
+          "type": "integer"
+        },
+        "physicsHz": {
+          "type": "integer"
+        },
+        "stateHz": {
+          "type": "integer"
+        },
+        "seed": {
+          "type": "number"
+        },
+        "ticks": {
+          "type": "integer"
+        },
+        "stateRows": {
+          "type": "integer"
+        },
+        "trackId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trackName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trackHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trackDiscipline": {
+          "type": "string",
+          "enum": ["acceleration", "skidpad", "autocross", "trackdrive"]
+        },
+        "vehicleName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "vehicleHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAtIso": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "devices": {
+          "type": "array",
+          "description": "Input devices used during the run (max 10)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["staged", "running", "finished", "dnf"]
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "totalTime": {
+          "type": "number"
+        },
+        "rawTime": {
+          "type": "number"
+        },
+        "lapTimes": {
+          "type": "array",
+          "description": "Recorded lap times in seconds (max 100)"
+        },
+        "coneHits": {
+          "type": "integer"
+        },
+        "offCourse": {
+          "type": "boolean"
+        },
+        "topSpeed": {
+          "type": "number"
+        },
+        "durationS": {
+          "type": "number"
+        },
+        "conditions": {
+          "type": "object",
+          "description": "Simulation environmental conditions snapshot"
+        },
+        "conditionsHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "conditionsLabel": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tags": {
+          "type": "array",
+          "description": "Rule-based and Gemini behaviour tags (max 100)"
+        },
+        "events": {
+          "type": "array",
+          "description": "Simulation events such as cone hits and off-track intervals (max 500)"
+        },
+        "geminiTagged": {
+          "type": "boolean"
+        },
+        "summaryNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "hasFullRecording": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "runId",
+        "appVersion",
+        "physicsVersion",
+        "physicsHz",
+        "stateHz",
+        "seed",
+        "ticks",
+        "stateRows",
+        "trackId",
+        "trackName",
+        "trackHash",
+        "trackDiscipline",
+        "vehicleName",
+        "vehicleHash",
+        "createdAtIso",
+        "devices",
+        "status",
+        "valid",
+        "totalTime",
+        "rawTime",
+        "lapTimes",
+        "coneHits",
+        "offCourse",
+        "topSpeed",
+        "durationS",
+        "conditions",
+        "conditionsHash",
+        "conditionsLabel",
+        "tags",
+        "events",
+        "geminiTagged",
+        "summaryNote",
+        "chunkCount",
+        "hasFullRecording",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RunDefinition": {
+      "title": "RunDefinition",
+      "description": "Self-contained track geometry and vehicle parameters for reproducing a contributed run.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "track": {
+          "type": "object",
+          "description": "Full Track definition map"
+        },
+        "vehicle": {
+          "type": "object",
+          "description": "Full VehicleParams map"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["runId", "track", "vehicle", "createdAt"]
+    },
+    "RunChunk": {
+      "title": "RunChunk",
+      "description": "Binary Float32Array telemetry chunk (inputs or states) for a contributed run.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["inputs", "states"]
+        },
+        "index": {
+          "type": "integer"
+        },
+        "payload": {
+          "type": "string",
+          "format": "byte",
+          "description": "Firestore Bytes containing Float32Array slice"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["runId", "kind", "index", "payload", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/runs/{runId}": {
+      "schema": { "$ref": "#/entities/CloudRun" },
+      "description": "Publicly contributed simulation run metadata, conditions, results, tags, and events (no PII)."
+    },
+    "/runs/{runId}/definition/{defId}": {
+      "schema": { "$ref": "#/entities/RunDefinition" },
+      "description": "Track and vehicle definitions belonging to a specific contributed run."
+    },
+    "/runs/{runId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/RunChunk" },
+      "description": "Binary Float32Array telemetry chunks belonging to a specific contributed run."
+    }
+  }
+}

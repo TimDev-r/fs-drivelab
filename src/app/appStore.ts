@@ -70,7 +70,7 @@ interface AppState {
 
 export const useApp = create<AppState>((set, get) => ({
   screen: 'drive',
-  track: BUILTIN_TRACKS[0],
+  track: BUILTIN_TRACKS[1],
   savedTracks: load<Track[]>(SAVED_KEY, []),
   vehicle: load<VehicleParams>(CAR_KEY, DEFAULT_CAR),
   conditions: { ...DEFAULT_CONDITIONS, ...load<Partial<Conditions>>(CONDITIONS_KEY, {}) },
