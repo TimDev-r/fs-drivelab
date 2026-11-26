@@ -127,10 +127,6 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/runs/$(runId));
     }
 
-    function parentRunExistsAfter(runId) {
-      return existsAfter(/databases/$(database)/documents/runs/$(runId));
-    }
-
     // ---------- Collection Rules (Public Demo Dataset, Append-Only, Zero PII) ----------
     match /runs/{runId} {
       allow get: if isValidId(runId) && (resource == null || existing().physicsVersion >= 1);
@@ -163,7 +159,7 @@ service cloud.firestore {
           && defId == 'main'
           && isValidRunDefinition(incoming(), runId)
           && incoming().createdAt == request.time
-          && parentRunExistsAfter(runId);
+          && parentRunExists(runId);
 
         allow update, delete: if false;
       }
@@ -176,7 +172,7 @@ service cloud.firestore {
         allow create: if isValidId(runId) && isValidId(chunkId)
           && isValidRunChunk(incoming(), runId)
           && incoming().createdAt == request.time
-          && parentRunExistsAfter(runId);
+          && parentRunExists(runId);
 
         allow update, delete: if false;
       }

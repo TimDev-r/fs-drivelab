@@ -9,6 +9,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -52,11 +53,17 @@ export function cloudDocId(meta: Pick<RunMeta, 'runId' | 'createdAt' | 'trackHas
   return `run_${safeRun}_${suffix}`.slice(0, 128);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => stripUndefined(item)) as unknown as T;
   }
-  if (value !== null && typeof value === 'object') {
+  if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (v !== undefined) out[k] = stripUndefined(v);
@@ -231,46 +238,48 @@ export async function exportRunToDatabase(rec: RunRecording, meta: RunMeta): Pro
     const totalChunks = inputChunks.length + stateChunks.length;
     const stateRows = STATE_CHANNELS.length > 0 ? Math.floor(rec.states.length / STATE_CHANNELS.length) : 0;
 
-    const cloudRunPayload = stripUndefined({
-      runId: String(meta.runId).slice(0, 64),
-      appVersion: String(rec.header.appVersion || APP_VERSION).slice(0, 32),
-      physicsVersion: Math.round(clamp(rec.header.physicsVersion, 1, 100)),
-      physicsHz: Math.round(clamp(rec.header.physicsHz, 10, 1000)),
-      stateHz: Math.round(clamp(rec.header.stateHz, 1, 500)),
-      seed: Number.isFinite(rec.header.seed) ? rec.header.seed : 0,
-      ticks: Math.round(clamp(rec.ticks, 0, 5_000_000)),
-      stateRows: Math.round(clamp(stateRows, 0, 2_000_000)),
-      trackId: String(meta.trackId || 'track').slice(0, 128),
-      trackName: String(meta.trackName || 'Track').slice(0, 128),
-      trackHash: String(meta.trackHash || '0').slice(0, 128),
-      trackDiscipline: ['acceleration', 'skidpad', 'autocross', 'trackdrive'].includes(rec.track.discipline)
-        ? rec.track.discipline
-        : 'autocross',
-      vehicleName: String(rec.vehicle.name || 'FS EV').slice(0, 128),
-      vehicleHash: String(rec.header.vehicleHash || '0').slice(0, 128),
-      createdAtIso: String(meta.createdAt || new Date().toISOString()).slice(0, 64),
-      devices: meta.devices.slice(0, 10).map((d) => String(d).slice(0, 32)),
-      status: ['staged', 'running', 'finished', 'dnf'].includes(meta.status) ? meta.status : 'finished',
-      valid: Boolean(meta.valid),
-      totalTime: meta.totalTime !== null && Number.isFinite(meta.totalTime) ? meta.totalTime : null,
-      rawTime: meta.rawTime !== null && Number.isFinite(meta.rawTime) ? meta.rawTime : null,
-      lapTimes: rec.result.lapTimes.slice(0, 100).filter((t) => Number.isFinite(t)),
-      coneHits: Math.round(clamp(meta.coneHits, 0, 10_000)),
-      offCourse: Boolean(meta.offCourse),
-      topSpeed: clamp(meta.topSpeed, 0, 500),
-      durationS: clamp(meta.durationS, 0, 86_400),
-      conditions: sanitizeConditions(meta.conditions),
-      conditionsHash: String(rec.header.conditionsHash || '0').slice(0, 128),
-      conditionsLabel: String(meta.conditionsLabel || '').slice(0, 128),
-      tags: sanitizeTags(meta.tags),
-      events: stripUndefined(rec.events.slice(0, 500)),
-      geminiTagged: Boolean(meta.geminiTagged),
-      summaryNote: String(meta.summaryNote ?? '').slice(0, 1000),
-      chunkCount: Math.round(clamp(totalChunks, 0, 200)),
-      hasFullRecording: totalChunks <= 180,
+    const cloudRunPayload = {
+      ...stripUndefined({
+        runId: String(meta.runId).slice(0, 64),
+        appVersion: String(rec.header.appVersion || APP_VERSION).slice(0, 32),
+        physicsVersion: Math.round(clamp(rec.header.physicsVersion, 1, 100)),
+        physicsHz: Math.round(clamp(rec.header.physicsHz, 10, 1000)),
+        stateHz: Math.round(clamp(rec.header.stateHz, 1, 500)),
+        seed: Number.isFinite(rec.header.seed) ? rec.header.seed : 0,
+        ticks: Math.round(clamp(rec.ticks, 0, 5_000_000)),
+        stateRows: Math.round(clamp(stateRows, 0, 2_000_000)),
+        trackId: String(meta.trackId || 'track').slice(0, 128),
+        trackName: String(meta.trackName || 'Track').slice(0, 128),
+        trackHash: String(meta.trackHash || '0').slice(0, 128),
+        trackDiscipline: ['acceleration', 'skidpad', 'autocross', 'trackdrive'].includes(rec.track.discipline)
+          ? rec.track.discipline
+          : 'autocross',
+        vehicleName: String(rec.vehicle.name || 'FS EV').slice(0, 128),
+        vehicleHash: String(rec.header.vehicleHash || '0').slice(0, 128),
+        createdAtIso: String(meta.createdAt || new Date().toISOString()).slice(0, 64),
+        devices: meta.devices.slice(0, 10).map((d) => String(d).slice(0, 32)),
+        status: ['staged', 'running', 'finished', 'dnf'].includes(meta.status) ? meta.status : 'finished',
+        valid: Boolean(meta.valid),
+        totalTime: meta.totalTime !== null && Number.isFinite(meta.totalTime) ? meta.totalTime : null,
+        rawTime: meta.rawTime !== null && Number.isFinite(meta.rawTime) ? meta.rawTime : null,
+        lapTimes: rec.result.lapTimes.slice(0, 100).filter((t) => Number.isFinite(t)),
+        coneHits: Math.round(clamp(meta.coneHits, 0, 10_000)),
+        offCourse: Boolean(meta.offCourse),
+        topSpeed: clamp(meta.topSpeed, 0, 500),
+        durationS: clamp(meta.durationS, 0, 86_400),
+        conditions: sanitizeConditions(meta.conditions),
+        conditionsHash: String(rec.header.conditionsHash || '0').slice(0, 128),
+        conditionsLabel: String(meta.conditionsLabel || '').slice(0, 128),
+        tags: sanitizeTags(meta.tags),
+        events: stripUndefined(rec.events.slice(0, 500)),
+        geminiTagged: Boolean(meta.geminiTagged),
+        summaryNote: String(meta.summaryNote ?? '').slice(0, 1000),
+        chunkCount: Math.round(clamp(totalChunks, 0, 200)),
+        hasFullRecording: totalChunks <= 180,
+      }),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
 
     const defPayload = {
       runId: docId,
@@ -287,23 +296,35 @@ export async function exportRunToDatabase(rec: RunRecording, meta: RunMeta): Pro
       chunkEntries.push({ id: `states_${index}`, kind: 'states', index, payload });
     });
 
-    const batch = writeBatch(db);
-    batch.set(runRef, cloudRunPayload);
-    batch.set(doc(db, 'runs', docId, 'definition', 'main'), defPayload);
-    for (const chunk of chunkEntries) {
-      batch.set(doc(db, 'runs', docId, 'chunks', chunk.id), {
-        runId: docId,
-        kind: chunk.kind,
-        index: chunk.index,
-        payload: chunk.payload,
-        createdAt: serverTimestamp(),
-      });
+    try {
+      await setDoc(runRef, cloudRunPayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, runPath);
     }
 
+    const defPath = `${runPath}/definition/main`;
     try {
-      await batch.commit();
+      await setDoc(doc(db, 'runs', docId, 'definition', 'main'), defPayload);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, runPath);
+      handleFirestoreError(error, OperationType.CREATE, defPath);
+    }
+
+    if (chunkEntries.length > 0) {
+      const batch = writeBatch(db);
+      for (const chunk of chunkEntries) {
+        batch.set(doc(db, 'runs', docId, 'chunks', chunk.id), {
+          runId: docId,
+          kind: chunk.kind,
+          index: chunk.index,
+          payload: chunk.payload,
+          createdAt: serverTimestamp(),
+        });
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `${runPath}/chunks`);
+      }
     }
 
     useCloudSync.setState((s) => ({
