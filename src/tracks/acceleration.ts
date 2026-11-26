@@ -24,21 +24,16 @@ export function createAccelerationTrack(opts: AccelerationOptions = {}): Track {
   const cones: Cone[] = [];
   const add = (x: number, y: number, color: ConeColor) => cones.push({ id: cones.length, x, y, color });
 
-  // Lead-in before start line (short), so the staging area is visible.
   const leadIn = 5;
-  // Timed section: evenly spaced, never above maxSpacing.
   const n = Math.ceil(length / maxSpacing);
   const step = length / n;
 
-  // Lead-in cones
   add(-leadIn, half, 'blue');
   add(-leadIn, -half, 'yellow');
 
   for (let i = 0; i <= n; i++) {
     const x = i * step;
-    const isLine = i === 0 || i === n;
-    // big orange pairs on timing lines, placed just outside the boundary line
-    if (isLine) {
+    if (i === 0 || i === n) {
       add(x, half + 0.3, 'bigOrange');
       add(x, -half - 0.3, 'bigOrange');
     }
@@ -46,7 +41,6 @@ export function createAccelerationTrack(opts: AccelerationOptions = {}): Track {
     add(x, -half, 'yellow');
   }
 
-  // Braking zone: small orange cones
   const nb = Math.ceil(braking / maxSpacing);
   const stepB = braking / nb;
   for (let i = 1; i <= nb; i++) {
@@ -54,11 +48,18 @@ export function createAccelerationTrack(opts: AccelerationOptions = {}): Track {
     add(x, half, 'orange');
     add(x, -half, 'orange');
   }
-  // Closing line of the braking zone
   add(length + braking, 0, 'orange');
 
-  const left: Vec2[] = [{ x: -leadIn, y: half }, { x: length + braking, y: half }];
-  const right: Vec2[] = [{ x: -leadIn, y: -half }, { x: length + braking, y: -half }];
+  const end = length + braking;
+  const left: Vec2[] = [{ x: -leadIn, y: half }, { x: end, y: half }];
+  const right: Vec2[] = [{ x: -leadIn, y: -half }, { x: end, y: -half }];
+  const centerline: Vec2[] = [{ x: -leadIn, y: 0 }, { x: end, y: 0 }];
+  const paved: Vec2[] = [
+    { x: -45, y: 20 },
+    { x: end + 40, y: 20 },
+    { x: end + 40, y: -20 },
+    { x: -45, y: -20 },
+  ];
 
   const geometry = { length, width, braking, maxSpacing, cones };
   return {
@@ -70,8 +71,11 @@ export function createAccelerationTrack(opts: AccelerationOptions = {}): Track {
       { kind: 'start', a: { x: 0, y: -half }, b: { x: 0, y: half } },
       { kind: 'finish', a: { x: length, y: -half }, b: { x: length, y: half } },
     ],
+    laps: 1,
+    closed: false,
+    centerline,
     boundaries: { left, right },
-    // Car nose staged stagingDistance behind the start line.
+    paved,
     startPose: { x: -ACCELERATION.stagingDistance, y: 0, yaw: 0 },
     hash: fnv1a(JSON.stringify(geometry)),
   };

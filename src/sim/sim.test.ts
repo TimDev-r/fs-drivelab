@@ -66,9 +66,13 @@ describe('simulation', () => {
 
   it('is deterministic: replaying a recording reproduces the run bit-exactly', () => {
     const a = createSim({ track, vehicle: DEFAULT_CAR, seed: 42 });
-    const rec = createRecorder(a, 'keyboard');
-    for (let t = 0; t < 2000; t++) a.step(rec.push(scriptedInput(t)));
-    const recording = rec.finish();
+    const rec = createRecorder(a);
+    for (let t = 0; t < 2000; t++) {
+      a.step(rec.push(scriptedInput(t)));
+      rec.afterStep(a);
+    }
+    const recording = rec.finish(a, ['keyboard']);
+    expect(recording.states.length).toBe((2000 / 4) * 17);
 
     const b = createSim({ track, vehicle: DEFAULT_CAR, seed: recording.header.seed });
     replayInto(b, recording);

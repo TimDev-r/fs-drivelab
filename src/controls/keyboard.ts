@@ -1,19 +1,7 @@
-import type { DriverInput, InputSource } from './types';
+import { approach, steerAuthority, type DriverInput, type InputSource } from './types';
 
-const RATES = {
-  steerIn: 2.5, // full lock in 0.4 s
-  steerOut: 5.0, // self-centering
-  pedalIn: 5.0,
-  pedalOut: 8.0,
-};
-
-function approach(cur: number, target: number, rateIn: number, rateOut: number, dt: number) {
-  const towardZero = Math.abs(target) < Math.abs(cur) || Math.sign(target) !== Math.sign(cur);
-  const rate = towardZero ? rateOut : rateIn;
-  const d = target - cur;
-  const max = rate * dt;
-  return cur + Math.max(-max, Math.min(max, d));
-}
+const RATES = { steerIn: 2.5, steerOut: 5.0, pedalIn: 5.0, pedalOut: 8.0 };
+const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space'];
 
 /**
  * Keyboard input with ramping so digital keys produce analog-like signals.
@@ -21,9 +9,12 @@ function approach(cur: number, target: number, rateIn: number, rateOut: number, 
  */
 export function createKeyboardInput(target: Window = window): InputSource {
   const down = new Set<string>();
+  let last = 0;
   const onDown = (e: KeyboardEvent) => {
+    if (!KEYS.includes(e.code)) return;
     down.add(e.code);
-    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    last = performance.now();
+    e.preventDefault();
   };
   const onUp = (e: KeyboardEvent) => down.delete(e.code);
   const onBlur = () => down.clear();
@@ -36,15 +27,14 @@ export function createKeyboardInput(target: Window = window): InputSource {
 
   return {
     device: 'keyboard',
-    sample(dt) {
-      const left = has('ArrowLeft', 'KeyA');
-      const right = has('ArrowRight', 'KeyD');
-      const steerTarget = (left ? 1 : 0) - (right ? 1 : 0);
+    sample(dt, ctx) {
+      const steerTarget = ((has('ArrowLeft', 'KeyA') ? 1 : 0) - (has('ArrowRight', 'KeyD') ? 1 : 0)) * steerAuthority(ctx.speed);
       state.steer = approach(state.steer, steerTarget, RATES.steerIn, RATES.steerOut, dt);
       state.throttle = approach(state.throttle, has('ArrowUp', 'KeyW') ? 1 : 0, RATES.pedalIn, RATES.pedalOut, dt);
       state.brake = approach(state.brake, has('ArrowDown', 'KeyS', 'Space') ? 1 : 0, RATES.pedalIn, RATES.pedalOut, dt);
       return { ...state };
     },
+    lastActivity: () => last,
     dispose() {
       target.removeEventListener('keydown', onDown);
       target.removeEventListener('keyup', onUp);
