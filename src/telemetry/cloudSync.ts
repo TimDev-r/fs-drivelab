@@ -9,7 +9,9 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  Timestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { create } from 'zustand';
@@ -378,9 +380,9 @@ export async function fetchCloudRecording(runId: string): Promise<RunRecording |
     const defData = defSnap.data();
 
     const chunksPath = `${runPath}/chunks`;
-    const chunksSnap = await getDocs(collection(db, 'runs', docId, 'chunks')).catch((err) =>
-      handleFirestoreError(err, OperationType.LIST, chunksPath),
-    );
+    const chunksSnap = await getDocs(
+      query(collection(db, 'runs', docId, 'chunks'), where('runId', '==', docId)),
+    ).catch((err) => handleFirestoreError(err, OperationType.LIST, chunksPath));
 
     const inputParts: Array<{ index: number; payload: Bytes }> = [];
     const stateParts: Array<{ index: number; payload: Bytes }> = [];
@@ -462,7 +464,13 @@ export function initCloudSync() {
   }
 
   let firstSnapshot = true;
-  const runsQuery = query(collection(db, 'runs'), orderBy('createdAt', 'desc'), limit(200));
+  const minCreatedAt = Timestamp.fromDate(new Date('2020-01-01T00:00:00.000Z'));
+  const runsQuery = query(
+    collection(db, 'runs'),
+    where('createdAt', '>=', minCreatedAt),
+    orderBy('createdAt', 'desc'),
+    limit(200),
+  );
   unsubRuns = onSnapshot(
     runsQuery,
     (snapshot) => {

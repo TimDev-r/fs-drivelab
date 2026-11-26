@@ -133,8 +133,10 @@ service cloud.firestore {
 
     // ---------- Collection Rules (Public Demo Dataset, Append-Only, Zero PII) ----------
     match /runs/{runId} {
-      allow get: if isValidId(runId) && existing().physicsVersion >= 1;
-      allow list: if existing().physicsVersion >= 1;
+      allow get: if isValidId(runId) && (resource == null || existing().physicsVersion >= 1);
+      allow list: if existing().createdAt >= timestamp.date(2020, 1, 1)
+        && request.query.limit != null
+        && request.query.limit <= 200;
 
       allow create: if isValidId(runId)
         && isValidCloudRun(incoming())
