@@ -68,9 +68,20 @@ interface AppState {
   setQuality: (q: QualityLevel) => void;
 }
 
+function initialTrack(): Track {
+  if (typeof window !== 'undefined') {
+    const id = new URLSearchParams(window.location.search).get('track');
+    if (id) {
+      const match = BUILTIN_TRACKS.find((t) => t.id === id);
+      if (match) return match;
+    }
+  }
+  return BUILTIN_TRACKS[1];
+}
+
 export const useApp = create<AppState>((set, get) => ({
   screen: 'drive',
-  track: BUILTIN_TRACKS[1],
+  track: initialTrack(),
   savedTracks: load<Track[]>(SAVED_KEY, []),
   vehicle: load<VehicleParams>(CAR_KEY, DEFAULT_CAR),
   conditions: { ...DEFAULT_CONDITIONS, ...load<Partial<Conditions>>(CONDITIONS_KEY, {}) },

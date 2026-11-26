@@ -139,3 +139,9 @@ table.rules tr.not-found td:nth-child(3) { color: #888; }
 @media (min-width: 720px) {
   .cond-backdrop { align-items: center; }
 }
+
+/* ---------- join QR modal */
+.qr-modal { width: min(440px, 100%); pointer-events: auto; background: rgba(17, 20, 26, 0.97); text-align: center; }
+.qr-modal .between { text-align: left; }
+.qr-frame { display: inline-flex; padding: 12px; margin: 14px auto 8px; background: #fff; border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
+.qr-canvas { display: block; width: 232px; height: 232px; }

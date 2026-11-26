@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isGeminiConfigured } from './ai/gemini';
 import { allTracks, useApp, type Screen } from './app/appStore';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { JoinQrModal } from './components/JoinQrModal';
 import { ConditionsPanel } from './ConditionsPanel';
 import { Hud } from './Hud';
 import { World } from './render/World';
@@ -20,9 +21,15 @@ const TABS: { id: Screen; label: string }[] = [
   { id: 'rules', label: '✦ Rules' },
 ];
 
+function shouldAutoShowQr(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('joined') !== '1';
+}
+
 export default function App() {
   const { screen, setScreen, track, vehicle, quality } = useApp();
   const [condOpen, setCondOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState<boolean>(shouldAutoShowQr);
   const dpr: number | [number, number] = quality === 'low' ? 1 : quality === 'medium' ? [1, 1.5] : [1, 2];
 
   useEffect(() => {
@@ -40,6 +47,13 @@ export default function App() {
             </button>
           ))}
           <div className="nav-right">
+            <button
+              className={`btn nav-cloud ${qrOpen ? 'primary' : ''}`}
+              onClick={() => setQrOpen((v) => !v)}
+              title="Show QR code for others to scan and join"
+            >
+              📱 Join QR
+            </button>
             <CloudStatusControl />
             <span className={`badge ${isGeminiConfigured() ? 'gemini' : 'offline'}`}>{isGeminiConfigured() ? '✦ Gemini on' : 'Gemini offline'}</span>
           </div>
@@ -61,6 +75,7 @@ export default function App() {
             {screen === 'rules' && <RulesScreen />}
           </div>
         )}
+        {qrOpen && <JoinQrModal onClose={() => setQrOpen(false)} />}
       </div>
     </ErrorBoundary>
   );
