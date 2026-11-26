@@ -11,6 +11,8 @@ export function createKeyboardInput(target: Window = window): InputSource {
   const down = new Set<string>();
   let last = 0;
   const onDown = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (!KEYS.includes(e.code)) return;
     down.add(e.code);
     last = performance.now();

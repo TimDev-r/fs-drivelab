@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { InputDevice } from '../controls/types';
+import { DEFAULT_CONDITIONS, type Conditions } from '../env/conditions';
 import type { RunStatus } from '../sim/simulation';
 import type { RunRecording } from '../telemetry/recorder';
 
@@ -38,6 +39,7 @@ export interface HudState {
   /** bump to restart the run */
   runNonce: number;
   lastRecording: RunRecording | null;
+  activeConditions: Conditions;
   coach: CoachState;
   set: (p: Partial<HudState>) => void;
   restart: () => void;
@@ -59,6 +61,7 @@ export const useHud = create<HudState>((set, get) => ({
   cameraMode: 'chase',
   runNonce: 0,
   lastRecording: null,
+  activeConditions: DEFAULT_CONDITIONS,
   coach: { status: 'idle', tips: [] },
   set: (p) => set(p),
   restart: () => set({ runNonce: get().runNonce + 1, coach: { status: 'idle', tips: [] } }),

@@ -1,3 +1,4 @@
+import { conditionsLabel, DEFAULT_CONDITIONS, sunPosition } from '../env/conditions';
 import { channel, type RunRecording } from '../telemetry/recorder';
 import type { RunMeta, RunTag } from '../telemetry/runStore';
 
@@ -18,6 +19,8 @@ export const TAG_VOCAB = [
   'wide_line',
   'tight_line',
   'smooth_driving',
+  'wet_conditions',
+  'low_light',
 ] as const;
 
 const tag = (t: string, start: number, end: number, note?: string): RunTag => ({ tag: t, start: +start.toFixed(2), end: +end.toFixed(2), source: 'rules', note });
@@ -81,12 +84,18 @@ export function pretagRun(rec: RunRecording): RunTag[] {
   }
 
   if (rec.result.status === 'finished' && rec.result.valid && rec.result.coneHits === 0) tags.push(tag('clean_run', t[0] ?? 0, t.at(-1) ?? 0));
+
+  const cond = rec.header.conditions ?? DEFAULT_CONDITIONS;
+  if (cond.trackWetness >= 0.3) tags.push(tag('wet_conditions', t[0] ?? 0, t.at(-1) ?? 0));
+  if (sunPosition(cond).elevationDeg < 5) tags.push(tag('low_light', t[0] ?? 0, t.at(-1) ?? 0));
+
   return tags;
 }
 
 export function metaFromRecording(rec: RunRecording): RunMeta {
   const v = channel(rec, 'v');
   const t = channel(rec, 't');
+  const cond = rec.header.conditions ?? DEFAULT_CONDITIONS;
   return {
     runId: rec.header.runId,
     trackId: rec.header.trackId,
@@ -104,5 +113,7 @@ export function metaFromRecording(rec: RunRecording): RunMeta {
     durationS: +((t.at(-1) ?? 0) - (t[0] ?? 0)).toFixed(1),
     tags: pretagRun(rec),
     geminiTagged: false,
+    conditions: cond,
+    conditionsLabel: conditionsLabel(cond),
   };
 }

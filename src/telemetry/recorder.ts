@@ -1,4 +1,5 @@
 import type { DriverInput, InputDevice } from '../controls/types';
+import { conditionsHash, type Conditions } from '../env/conditions';
 import { SIM } from '../rules/fsConfig';
 import type { Sim, SimEvent } from '../sim/simulation';
 import { vehicleHash } from '../vehicle/defaultCar';
@@ -27,6 +28,8 @@ export interface RunHeader {
   trackName: string;
   trackHash: string;
   vehicleHash: string;
+  conditions: Conditions;
+  conditionsHash: string;
   seed: number;
   devices: InputDevice[];
   createdAt: string;
@@ -73,6 +76,8 @@ export function createRecorder(sim: Sim) {
     trackName: sim.config.track.name,
     trackHash: sim.config.track.hash,
     vehicleHash: vehicleHash(sim.config.vehicle),
+    conditions: sim.config.conditions,
+    conditionsHash: conditionsHash(sim.config.conditions),
     seed: sim.config.seed,
     devices: [],
     createdAt: new Date().toISOString(),

@@ -18,6 +18,7 @@ vi.mock('./gemini', async (orig) => {
   };
 });
 
+import { DEFAULT_CONDITIONS } from '../env/conditions';
 import { createSim } from '../sim/simulation';
 import { createRecorder } from '../telemetry/recorder';
 import { createAccelerationTrack } from '../tracks/acceleration';
@@ -81,8 +82,8 @@ describe('Gemini track designer', () => {
   });
 });
 
-function accelRun() {
-  const sim = createSim({ track: createAccelerationTrack(), vehicle: DEFAULT_CAR, seed: 9 });
+function accelRun(conditions = DEFAULT_CONDITIONS) {
+  const sim = createSim({ track: createAccelerationTrack(), vehicle: DEFAULT_CAR, seed: 9, conditions });
   const rec = createRecorder(sim);
   for (let t = 0; t < 1400; t++) {
     const done = sim.run.status === 'finished';
@@ -138,5 +139,14 @@ describe('analysis, coach and curator', () => {
     expect(r2.source).toBe('offline');
     expect(r2.results.map((x) => x.runId)).toEqual([m.runId]);
     expect(applyFilter([m, dnf], offlineFilter('valid', [m, dnf]))).toHaveLength(1);
+
+    const wetDusk = metaFromRecording(
+      accelRun({ ...DEFAULT_CONDITIONS, timeOfDay: 20.0, precipitation: 'heavy', trackWetness: 0.9, cloudCover: 0.95 }),
+    );
+    expect(wetDusk.tags.map((t) => t.tag)).toContain('wet_conditions');
+    expect(wetDusk.tags.map((t) => t.tag)).toContain('low_light');
+    expect(applyFilter([m, wetDusk], offlineFilter('wet runs at dusk', [m, wetDusk])).map((x) => x.runId)).toEqual([
+      wetDusk.runId,
+    ]);
   });
 });

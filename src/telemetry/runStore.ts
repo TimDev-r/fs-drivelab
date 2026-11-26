@@ -1,3 +1,4 @@
+import type { Conditions } from '../env/conditions';
 import type { RunRecording } from './recorder';
 
 /** A behaviour tag on a time range of a run (from the rule-based pre-tagger or Gemini). */
@@ -28,6 +29,8 @@ export interface RunMeta {
   tags: RunTag[];
   geminiTagged: boolean;
   summaryNote?: string;
+  conditions: Conditions;
+  conditionsLabel: string;
 }
 
 const DB = 'fs-drivelab';

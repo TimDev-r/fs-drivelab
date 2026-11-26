@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONDITIONS } from '../env/conditions';
 import { AUTOCROSS } from '../rules/fsConfig';
 import { createSim } from '../sim/simulation';
 import { DEFAULT_CAR } from '../vehicle/defaultCar';
@@ -42,7 +43,7 @@ describe('closed track builder + validator', () => {
 
   it('counts a lap when driving around a closed track with a simple follower', () => {
     const track = generateProceduralTrack(5);
-    const sim = createSim({ track, vehicle: DEFAULT_CAR, seed: 1 });
+    const sim = createSim({ track, vehicle: DEFAULT_CAR, seed: 1, conditions: DEFAULT_CONDITIONS });
     const cl = track.centerline;
     // pure-pursuit on the centerline at modest speed
     for (let t = 0; t < 200 * 120 && sim.run.status !== 'finished'; t++) {

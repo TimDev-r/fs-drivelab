@@ -1,4 +1,5 @@
 import type { DriverInput } from '../controls/types';
+import { gripScale, type Conditions } from '../env/conditions';
 import { CONE, PENALTY, SIM } from '../rules/fsConfig';
 import type { Cone, TimingLine, Track, Vec2 } from '../tracks/types';
 import { initialState, stepDynamic, type SurfaceSample } from '../vehicle/dynamicModel';
@@ -44,6 +45,7 @@ export interface SimConfig {
   track: Track;
   vehicle: VehicleParams;
   seed: number;
+  conditions: Conditions;
 }
 
 export interface Sim {
@@ -97,10 +99,15 @@ export function createSim(config: SimConfig): Sim {
   const lr = vehicle.wheelbase * vehicle.weightDistFront;
   const ht = vehicle.trackWidth / 2;
 
+  const condGrip = gripScale(config.conditions);
+  const wetGrass = config.conditions.trackWetness >= 0.3 ? 0.85 : 1.0;
+
   const surfaceAt = (s: VehicleState): SurfaceSample => {
-    const f = pointInPolygon(carPoint(s, lf, 0), track.paved) ? 1 : GRASS.grip;
-    const r = pointInPolygon(carPoint(s, -lr, 0), track.paved) ? 1 : GRASS.grip;
-    return { front: f, rear: r, extraRolling: f < 1 || r < 1 ? GRASS.extraRolling : 0 };
+    const onF = pointInPolygon(carPoint(s, lf, 0), track.paved);
+    const onR = pointInPolygon(carPoint(s, -lr, 0), track.paved);
+    const f = (onF ? 1 : GRASS.grip * wetGrass) * condGrip;
+    const r = (onR ? 1 : GRASS.grip * wetGrass) * condGrip;
+    return { front: f, rear: r, extraRolling: !onF || !onR ? GRASS.extraRolling : 0 };
   };
 
   let lastLineTime = -Infinity;

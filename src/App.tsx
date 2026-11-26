@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { useRef, useState } from 'react';
 import { isGeminiConfigured } from './ai/gemini';
 import { allTracks, useApp, type Screen } from './app/appStore';
+import { ConditionsPanel } from './ConditionsPanel';
 import { Hud } from './Hud';
 import { World } from './render/World';
 import { DataScreen } from './screens/DataScreen';
@@ -18,7 +19,10 @@ const TABS: { id: Screen; label: string }[] = [
 ];
 
 export default function App() {
-  const { screen, setScreen, track, vehicle } = useApp();
+  const { screen, setScreen, track, vehicle, quality } = useApp();
+  const [condOpen, setCondOpen] = useState(false);
+  const dpr: number | [number, number] = quality === 'low' ? 1 : quality === 'medium' ? [1, 1.5] : [1, 2];
+
   return (
     <div className="app">
       <nav className="topnav">
@@ -32,12 +36,13 @@ export default function App() {
       </nav>
       {screen === 'drive' ? (
         <div className="drive">
-          <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.1, far: 1000, position: [-10, 3, 0] }}>
+          <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 1200, position: [-10, 3, 0] }}>
             <World key={track.id + vehicle.name} track={track} vehicle={vehicle} />
           </Canvas>
           <Hud />
-          <DriveToolbar />
+          <DriveToolbar onToggleConditions={() => setCondOpen((v) => !v)} condOpen={condOpen} />
           <TouchControls />
+          {condOpen && <ConditionsPanel onClose={() => setCondOpen(false)} />}
         </div>
       ) : (
         <div className="scroll">
@@ -50,8 +55,8 @@ export default function App() {
   );
 }
 
-function DriveToolbar() {
-  const { track, setTrack, savedTracks, vehicle, setVehicle } = useApp();
+function DriveToolbar({ onToggleConditions, condOpen }: { onToggleConditions: () => void; condOpen: boolean }) {
+  const { track, setTrack, savedTracks, vehicle, setVehicle, randomizeConditions } = useApp();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const tracks = allTracks(savedTracks);
@@ -64,6 +69,9 @@ function DriveToolbar() {
           </option>
         ))}
       </select>
+      <button className={`btn ${condOpen ? 'primary' : ''}`} onClick={onToggleConditions} title="Weather, time of day & graphics quality">
+        ☀️ {randomizeConditions ? '🎲' : ''}
+      </button>
       <button className="btn" onClick={() => file.current?.click()} title="Load your team's car parameters (JSON)">
         🚗 {vehicle.name}
       </button>

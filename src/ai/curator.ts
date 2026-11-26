@@ -1,5 +1,6 @@
 import { summarizeRun } from '../analysis/summary';
 import { TAG_VOCAB } from '../analysis/pretag';
+import { DEFAULT_CONDITIONS, type Precipitation } from '../env/conditions';
 import { channel, type RunRecording } from '../telemetry/recorder';
 import type { RunMeta, RunTag } from '../telemetry/runStore';
 import { geminiJson, isGeminiConfigured, withAiLog } from './gemini';
@@ -88,6 +89,10 @@ export interface RunFilter {
   maxConeHits?: number;
   minTopSpeedKmh?: number;
   devices?: string[];
+  precipitation?: Precipitation[];
+  wetOnly?: boolean;
+  timeOfDayRange?: [number, number];
+  maxVisibilityM?: number;
   explanation?: string;
 }
 
@@ -102,14 +107,31 @@ const FILTER_SCHEMA = {
     maxConeHits: { type: 'number' },
     minTopSpeedKmh: { type: 'number' },
     devices: { type: 'array', items: { type: 'string', enum: ['keyboard', 'gamepad', 'touch', 'tilt'] } },
+    precipitation: { type: 'array', items: { type: 'string', enum: ['none', 'drizzle', 'rain', 'heavy'] } },
+    wetOnly: { type: 'boolean' },
+    timeOfDayRange: {
+      type: 'array',
+      items: { type: 'number' },
+      minItems: 2,
+      maxItems: 2,
+      description: '[startHour, endHour] in 0..24 local solar time (if start > end, wraps midnight)',
+    },
+    maxVisibilityM: { type: 'number', description: 'e.g. 1000 for fog' },
     explanation: { type: 'string', description: 'one short sentence: how the query was interpreted' },
   },
 };
 
+function inTimeRange(hour: number, range: [number, number]): boolean {
+  const [a, b] = range;
+  if (a <= b) return hour >= a && hour <= b;
+  return hour >= a || hour <= b;
+}
+
 export function applyFilter(metas: RunMeta[], f: RunFilter): RunMeta[] {
   const has = (m: RunMeta, tag: string) => m.tags.some((t) => t.tag === tag);
-  return metas.filter(
-    (m) =>
+  return metas.filter((m) => {
+    const cond = m.conditions ?? DEFAULT_CONDITIONS;
+    return (
       (!f.trackNames?.length || f.trackNames.some((n) => m.trackName.toLowerCase().includes(n.toLowerCase()))) &&
       (!f.tagsAny?.length || f.tagsAny.some((t) => has(m, t))) &&
       (!f.tagsAll?.length || f.tagsAll.every((t) => has(m, t))) &&
@@ -117,8 +139,13 @@ export function applyFilter(metas: RunMeta[], f: RunFilter): RunMeta[] {
       (!f.finishedOnly || m.status === 'finished') &&
       (f.maxConeHits === undefined || m.coneHits <= f.maxConeHits) &&
       (f.minTopSpeedKmh === undefined || m.topSpeed >= f.minTopSpeedKmh) &&
-      (!f.devices?.length || f.devices.some((d) => m.devices.includes(d))),
-  );
+      (!f.devices?.length || f.devices.some((d) => m.devices.includes(d))) &&
+      (!f.precipitation?.length || f.precipitation.includes(cond.precipitation)) &&
+      (!f.wetOnly || cond.trackWetness >= 0.3) &&
+      (!f.timeOfDayRange || inTimeRange(cond.timeOfDay, f.timeOfDayRange)) &&
+      (f.maxVisibilityM === undefined || cond.fogVisibilityM <= f.maxVisibilityM)
+    );
+  });
 }
 
 const SYNONYMS: Record<string, string> = {
@@ -134,12 +161,42 @@ export function offlineFilter(query: string, metas: RunMeta[]): RunFilter {
   for (const [k, v] of Object.entries(SYNONYMS)) if (q.includes(k)) tagsAny.add(v);
   const trackNames = [...new Set(metas.map((m) => m.trackName))].filter((n) => q.includes(n.toLowerCase()));
   const devices = (['keyboard', 'gamepad', 'touch', 'tilt'] as const).filter((d) => q.includes(d) || (d === 'touch' && q.includes('phone')));
+
+  let precipitation: Precipitation[] | undefined;
+  if (/\bheavy rain\b/.test(q)) precipitation = ['heavy'];
+  else if (/\bdrizzle\b|\blight rain\b/.test(q)) precipitation = ['drizzle'];
+  else if (/\brain\b|\brainy\b|\braining\b/.test(q)) precipitation = ['drizzle', 'rain', 'heavy'];
+
+  const wetOnly = /\bwet\b|\bdamp\b|\bpuddle/.test(q) || undefined;
+
+  let timeOfDayRange: [number, number] | undefined;
+  if (/\bnight\b|\bdark\b|\bfloodlit\b/.test(q)) timeOfDayRange = [21, 5];
+  else if (/\bdusk\b|\bsunset\b|\btwilight\b/.test(q)) timeOfDayRange = [18.5, 21.5];
+  else if (/\bevening\b/.test(q)) timeOfDayRange = [17, 22];
+  else if (/\bmorning\b|\bdawn\b|\bsunrise\b/.test(q)) timeOfDayRange = [5, 11.5];
+
+  const maxVisibilityM = /\bfog\b|\bfoggy\b|\bmist\b/.test(q) ? 1000 : undefined;
+
+  const summaryParts = [
+    ...tagsAny,
+    ...trackNames,
+    ...devices,
+    ...(precipitation ? [`rain:${precipitation.join('/')}`] : []),
+    ...(wetOnly ? ['wet'] : []),
+    ...(timeOfDayRange ? [`time:${timeOfDayRange[0]}-${timeOfDayRange[1]}h`] : []),
+    ...(maxVisibilityM ? [`vis<=${maxVisibilityM}m`] : []),
+  ];
+
   return {
     tagsAny: [...tagsAny],
     trackNames,
     devices,
+    precipitation,
+    wetOnly,
+    timeOfDayRange,
+    maxVisibilityM,
     validOnly: /\bvalid\b/.test(q) || undefined,
-    explanation: `Keyword match (offline): ${[...tagsAny, ...trackNames, ...devices].join(', ') || 'no keywords recognised — showing all'}`,
+    explanation: `Keyword match (offline): ${summaryParts.join(', ') || 'no keywords recognised — showing all'}`,
   };
 }
 
@@ -150,6 +207,7 @@ export async function searchRuns(query: string, metas: RunMeta[]): Promise<{ fil
       const filter = await withAiLog('dataset-search', 'gemini', () =>
         geminiJson<RunFilter>({
           system: `Convert a natural-language request for driving runs into a JSON filter. Only use tag names that exist in the data.
+Use precipitation/wetOnly/timeOfDayRange/maxVisibilityM when the user asks about weather, rain, wet track, fog, morning, dusk, evening, or night.
 Leave fields out when the request does not constrain them.`,
           prompt: JSON.stringify({ request: query, tagsInData, tagVocabulary: TAG_VOCAB, tracks: [...new Set(metas.map((m) => m.trackName))] }),
           schema: FILTER_SCHEMA,

@@ -5,7 +5,13 @@ import { downloadText } from '../Hud';
 import { recordingToJson } from '../telemetry/recorder';
 import { deleteAllRuns, getRun, listRuns, onRunsChanged, updateMeta, type RunMeta } from '../telemetry/runStore';
 
-const EXAMPLE_QUERIES = ['recoveries after going off track', 'clean runs on the daily challenge', 'oversteer moments driven on a phone', 'runs with cone strikes'];
+const EXAMPLE_QUERIES = [
+  'recoveries after going off track',
+  'wet runs at dusk',
+  'clean runs on the daily challenge',
+  'oversteer moments driven on a phone',
+  'runs with cone strikes',
+];
 
 export function DataScreen() {
   const [runs, setRuns] = useState<RunMeta[]>([]);
@@ -156,6 +162,7 @@ export function DataScreen() {
               </label>
               <div className="small">
                 {m.status === 'finished' ? (m.valid && m.totalTime !== null ? `${m.totalTime.toFixed(3)} s` : 'DNF') : m.status} · {m.topSpeed} km/h · {m.devices.join(', ') || '—'}
+                {m.conditionsLabel ? ` · ${m.conditionsLabel}` : ''}
               </div>
             </div>
             {m.summaryNote && <div className="small">{m.summaryNote}</div>}

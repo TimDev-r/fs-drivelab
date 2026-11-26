@@ -67,5 +67,5 @@ export const SIM = {
     return 1 / this.hz;
   },
   /** Bump whenever physics changes in a way that alters results (breaks old replays). */
-  physicsVersion: 1,
+  physicsVersion: 2,
 } as const;

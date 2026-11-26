@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from './app/appStore';
 import { coachRun } from './coach';
+import { conditionsLabel } from './env/conditions';
 import { useHud } from './game/hudStore';
 import { recordingToJson, type RunRecording } from './telemetry/recorder';
 
@@ -27,7 +28,8 @@ export function Hud() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (e.repeat || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'KeyR') useHud.getState().restart();
       if (e.code === 'KeyC') useHud.getState().cycleCamera();
     };
@@ -60,7 +62,9 @@ export function Hud() {
             {track.name} · {track.discipline}
           </div>
           <div className="status">{statusText}</div>
-          <div className="device">{DEVICE_LABEL[h.activeDevice]}</div>
+          <div className="device">
+            {DEVICE_LABEL[h.activeDevice]} · {conditionsLabel(h.activeConditions)}
+          </div>
         </div>
         <div className="panel timer">
           <div className="label">{h.status === 'finished' ? 'Raw time' : 'Time'}</div>

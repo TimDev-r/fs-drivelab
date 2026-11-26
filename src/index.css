@@ -125,3 +125,14 @@ table.rules tr.not-found td:nth-child(3) { color: #888; }
   .toolbar select, .toolbar .btn { font-size: 12px; padding: 4px 8px; }
   .toolbar select { max-width: 170px; }
 }
+
+/* ---------- conditions panel */
+.cond-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 20; display: flex; justify-content: center; align-items: flex-end; padding: 12px; }
+.cond-sheet { width: min(640px, 100%); max-height: 78vh; overflow-y: auto; pointer-events: auto; background: rgba(17, 20, 26, 0.96); }
+.cond-toggle { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; cursor: pointer; }
+.cond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin-top: 10px; }
+.cond-field { display: flex; flex-direction: column; gap: 4px; }
+.cond-field input[type="range"] { width: 100%; padding: 0; accent-color: #2f6fed; }
+@media (min-width: 720px) {
+  .cond-backdrop { align-items: center; }
+}
